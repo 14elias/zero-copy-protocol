@@ -51,7 +51,7 @@ impl JobStealer {
 
         let mut worker_handle = Vec::new();
 
-        for i in 1..num_threads {
+        for i in 0..num_threads {
             let worker_con = WorkerContext{
                 id: i,
                 local_deque: workers.pop().unwrap(),
@@ -91,7 +91,7 @@ impl Drop for JobStealer {
             }
 
             // 4. Wait for threads to pack their desks
-        // (Use take() to pull the handles out of the struct)
+            // (Use take() to pull the handles out of the struct)
             let handles = std::mem::take(&mut self.workers);
             for worker in handles{
                 worker.join().unwrap();

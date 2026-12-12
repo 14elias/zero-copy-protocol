@@ -1,11 +1,18 @@
+use nix::sys::signal::{SigHandler, Signal, signal};
 use nix::sys::wait::waitpid;
-use nix::unistd::{execvp, fork, ForkResult};
+use nix::unistd::{ForkResult, execvp, fork};
 use std::ffi::CString;
 use std::io::{self, Write};
 use std::process;
 
-
 fn main() {
+    // Keep Ctrl+C from terminating the shell itself. The child resets this
+    // disposition before exec so the launched program handles SIGINT normally.
+    if let Err(err) = unsafe { signal(Signal::SIGINT, SigHandler::SigIgn) } {
+        eprintln!("osh: failed to ignore SIGINT: {}", err);
+        process::exit(1);
+    }
+
     let stdin = io::stdin();
     let mut input = String::new();
 
@@ -23,7 +30,7 @@ fn main() {
 
         let parts: Vec<&str> = input.split_whitespace().collect();
 
-        if parts.is_empty(){
+        if parts.is_empty() {
             continue;
         }
 
@@ -32,8 +39,8 @@ fn main() {
         }
 
         let redirect_pos = parts.iter().position(|part| *part == ">");
-        let(command_parts, output_file) = if let Some(pos) = redirect_pos {
-            if pos + 2 != parts.len(){
+        let (command_parts, output_file) = if let Some(pos) = redirect_pos {
+            if pos + 2 != parts.len() {
                 eprintln!("osh: expected exactly one filename after >");
                 continue;
             }
@@ -52,14 +59,19 @@ fn main() {
             .map(|&arg| CString::new(arg).expect("CString::new failed"))
             .collect();
 
-        match unsafe{ fork() } {
-            Ok(ForkResult::Parent{ child }) => {
+        match unsafe { fork() } {
+            Ok(ForkResult::Parent { child }) => {
                 if let Err(err) = waitpid(child, None) {
                     eprintln!("osh: waitpid failed: {}", err);
                 }
             }
 
             Ok(ForkResult::Child) => {
+                if let Err(err) = unsafe { signal(Signal::SIGINT, SigHandler::SigDfl) } {
+                    eprintln!("osh: failed to reset SIGINT: {}", err);
+                    process::exit(1);
+                }
+
                 if let Some(path) = output_file {
                     match std::fs::File::create(path) {
                         Ok(file) => {
@@ -74,7 +86,7 @@ fn main() {
                         }
                     }
                 }
-                let _  = execvp(&c_args[0], &c_args);
+                let _ = execvp(&c_args[0], &c_args);
                 eprintln!("osh: command not found: {}", parts[0]);
                 process::exit(1);
             }

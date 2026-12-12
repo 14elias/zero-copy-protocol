@@ -31,7 +31,23 @@ fn main() {
             break;
         }
 
-        let c_args: Vec<_> = parts
+        let redirect_pos = parts.iter().position(|part| *part == ">");
+        let(command_parts, output_file) = if let Some(pos) = redirect_pos {
+            if pos + 2 != parts.len(){
+                eprintln!("osh: expected exactly one filename after >");
+                continue;
+            }
+            (&parts[..pos], Some(parts[pos + 1]))
+        } else {
+            (&parts[..], None)
+        };
+
+        if command_parts.is_empty() {
+            eprintln!("osh: missing command");
+            continue;
+        }
+
+        let c_args: Vec<_> = command_parts
             .iter()
             .map(|&arg| CString::new(arg).expect("CString::new failed"))
             .collect();
@@ -44,6 +60,20 @@ fn main() {
             }
 
             Ok(ForkResult::Child) => {
+                if let Some(path) = output_file {
+                    match std::fs::File::create(path) {
+                        Ok(file) => {
+                            if let Err(err) = nix::unistd::dup2_stdout(&file) {
+                                eprintln!("osh: failed to redirect stdout: {}", err);
+                                process::exit(1);
+                            }
+                        }
+                        Err(err) => {
+                            eprintln!("osh: cannot open {}: {}", path, err);
+                            process::exit(1);
+                        }
+                    }
+                }
                 let _  = execvp(&c_args[0], &c_args);
                 eprintln!("osh: command not found: {}", parts[0]);
                 process::exit(1);

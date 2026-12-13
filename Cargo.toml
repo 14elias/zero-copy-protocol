@@ -2,5 +2,6 @@
 resolver = "3"
 members = [
     "zero-copy-protocol",
-    "thread-pool"
-, "osh_shell"]
+    "thread-pool",
+    "osh_shell"
+]
